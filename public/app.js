@@ -29,18 +29,23 @@ function authHeaders() {
 }
 
 async function checkSession() {
-  const res = await fetch('/api/session');
+  const res = await fetch('/api/session', { headers: authHeaders() });
   const session = await res.json();
 
   if (session.authenticated) {
     els.authGate.classList.add('hidden');
-    if (session.email) {
+    if (session.method === 'google' || session.method === 'key') {
       els.sessionBar.classList.remove('hidden');
-      els.sessionEmail.textContent = `Signed in as ${session.email}`;
+      els.sessionEmail.textContent =
+        session.method === 'google' ? `Signed in as ${session.email}` : 'Unlocked with an access key';
     }
     await loadLinks();
     return;
   }
+
+  // A saved key that no longer works (changed on the server) is useless; drop it.
+  localStorage.removeItem(KEY_STORAGE);
+  els.sessionBar.classList.add('hidden');
 
   // Not authenticated: show Google button, key form, or both, matching what's configured server-side.
   els.authGate.classList.remove('hidden');
@@ -49,6 +54,7 @@ async function checkSession() {
 }
 
 els.signOutBtn.addEventListener('click', async () => {
+  localStorage.removeItem(KEY_STORAGE);
   await fetch('/auth/logout', { method: 'POST' });
   location.reload();
 });
@@ -58,11 +64,13 @@ els.keyForm.addEventListener('submit', async (e) => {
   localStorage.setItem(KEY_STORAGE, els.keyInput.value.trim());
   const res = await fetch('/api/links', { headers: authHeaders() });
   if (res.status === 401) {
-    els.keyError.textContent = 'That key was not accepted.';
+    localStorage.removeItem(KEY_STORAGE);
+    els.keyError.textContent = 'That key doesn’t match. Check it and try again.';
     els.keyError.classList.remove('hidden');
     return;
   }
   els.keyInput.value = '';
+  els.keyError.classList.add('hidden');
   await checkSession();
 });
 
@@ -84,64 +92,81 @@ els.createForm.addEventListener('submit', async (e) => {
 
     const data = await res.json();
     if (!res.ok) {
-      els.createError.textContent = data.error || 'Something went wrong.';
+      els.createError.textContent = data.error || 'That didn’t work. Try again.';
       els.createError.classList.remove('hidden');
       return;
     }
 
     els.createForm.reset();
-    await loadLinks();
+    await loadLinks(data.code);
   } catch (err) {
-    els.createError.textContent = 'Could not reach the server.';
+    els.createError.textContent = 'The server didn’t answer. Check your connection and try again.';
     els.createError.classList.remove('hidden');
   }
 });
 
-async function loadLinks() {
+async function loadLinks(newCode) {
   const res = await fetch('/api/links', { headers: authHeaders() });
   if (res.status === 401) {
     await checkSession();
     return false;
   }
   const rows = await res.json();
-  render(rows);
+  render(rows, newCode);
   return true;
 }
 
-function render(rows) {
+function render(rows, newCode) {
   els.list.innerHTML = '';
   els.count.textContent = rows.length ? `${rows.length} link${rows.length === 1 ? '' : 's'}` : '';
   els.empty.classList.toggle('hidden', rows.length > 0);
 
   for (const row of rows) {
     const node = els.template.content.cloneNode(true);
-    const li = node.querySelector('.card');
-    const qr = node.querySelector('.card__qr');
-    const short = node.querySelector('.card__short');
-    const dest = node.querySelector('.card__dest');
-    const clicks = node.querySelector('.card__clicks');
-    const date = node.querySelector('.card__date');
+    const li = node.querySelector('.sign');
+    const qr = node.querySelector('.sign__qr');
+    const short = node.querySelector('.sign__short');
+    const dest = node.querySelector('.sign__dest');
+    const clicks = node.querySelector('.sign__visits');
+    const date = node.querySelector('.sign__date');
+
+    if (row.code === newCode) li.classList.add('sign--new');
+    dest.title = row.url;
 
     qr.src = `/api/links/${row.code}/qr?format=png`;
     short.href = row.shortUrl;
     short.textContent = row.shortUrl.replace(/^https?:\/\//, '');
     dest.textContent = row.url;
-    clicks.textContent = `${row.clicks} click${row.clicks === 1 ? '' : 's'}`;
-    date.textContent = new Date(row.created_at + 'Z').toLocaleDateString(undefined, {
+    clicks.textContent = `${row.clicks} visit${row.clicks === 1 ? '' : 's'}`;
+    date.textContent = 'Made ' + new Date(row.created_at + 'Z').toLocaleDateString(undefined, {
       day: 'numeric', month: 'short', year: 'numeric',
     });
 
     li.querySelectorAll('[data-action]').forEach((btn) => {
-      btn.addEventListener('click', () => handleAction(btn.dataset.action, row));
+      btn.addEventListener('click', () => handleAction(btn.dataset.action, row, btn));
     });
 
     els.list.appendChild(node);
   }
 }
 
-async function handleAction(action, row) {
+// Briefly swap a button's label to confirm what happened.
+function flash(btn, text) {
+  const original = btn.dataset.label || btn.textContent;
+  btn.dataset.label = original;
+  btn.textContent = text;
+  clearTimeout(btn.flashTimer);
+  btn.flashTimer = setTimeout(() => { btn.textContent = original; }, 1500);
+}
+
+async function handleAction(action, row, btn) {
   if (action === 'copy') {
-    await navigator.clipboard.writeText(row.shortUrl);
+    try {
+      await navigator.clipboard.writeText(row.shortUrl);
+      flash(btn, 'Copied');
+    } catch {
+      flash(btn, 'Copy failed');
+    }
     return;
   }
   if (action === 'png' || action === 'svg') {
