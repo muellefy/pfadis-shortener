@@ -1,6 +1,6 @@
 services:
   app:
-    build: .
+    image: lostiboy7/pfadis-shortener:develop
     restart: unless-stopped
     environment:
       # Shown in the UI and embedded in every QR code — must match the public domain.
