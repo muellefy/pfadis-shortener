@@ -7,7 +7,7 @@ A link shortener + QR codes for `s.pfadis.ch`: Node/Express + SQLite in `server/
 Keep the app small and readable for a beginner.
 
 - **Backend goes in `server/`.** `index.js` holds the routes, `db.js` opens the database. If a file grows past ~300 lines or does two jobs, split it (e.g. `server/auth.js`).
-- **Frontend goes in `public/`**: plain HTML, CSS and JS, with no build step and no framework. The design is a Swiss hiking signpost: a grey pole, a white location plate, and a yellow arrow plate for each link (see the comment at the top of `style.css`). Keep new UI in that language.
+- **Frontend goes in `public/`**: plain HTML, CSS and JS, with no build step and no framework. The design is calm and clean, following the `apple-design` skill (`.claude/skills/apple-design`): system font, one green accent used sparingly, links in one grouped list, light and dark mode. Use that skill for UI changes.
 - **Never put code in `data/`.** The running app keeps the live `db.sqlite` there, and Git and Docker both ignore it. Never delete or overwrite that file.
 - **Check before you add a dependency.** Prefer what Express, Node or the existing packages already do.
 - Build text in the frontend with `textContent` and DOM elements, never by putting user or database values into `innerHTML`.
