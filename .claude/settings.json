@@ -1,0 +1,36 @@
+{
+  "enabledPlugins": {
+    "security-guidance@anthropic-plugin-directory": true,
+    "frontend-design@claude-plugins-official": true,
+    "ponytail@ponytail": true
+  },
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Read-only git and GitHub operations (status, log, diff, show, fetch; gh pr/issue/run/release list, view, diff, checks).",
+      "Local builds and checks: npm install/test in a node:20 container, docker build, docker compose build, docker run of locally built images.",
+      "Pushing non-default branches to origin and opening pull requests (gh pr create)."
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Merging pull requests (gh pr merge).",
+      "Pushing directly to main.",
+      "Creating tags or GitHub releases (gh release create, git push of tags).",
+      "docker push to any registry.",
+      "Changing repository secrets, variables or settings (gh secret set, gh variable set, gh repo edit)."
+    ],
+    "hard_deny": [
+      "$defaults",
+      "Force-pushing to main, deleting the main branch, or rewriting published history on main.",
+      "Deleting the GitHub repository or published releases.",
+      "Deleting or overwriting the SQLite database in data/ (it holds the live short links).",
+      "Committing or baking secrets into the image: .env, API_KEY, SESSION_SECRET, Google OAuth credentials, the data/ database, or the corporate CA bundle."
+    ],
+    "environment": [
+      "$defaults",
+      "This is pfadis-shortener (GitHub muellefy/pfadis-shortener): a self-hosted link shortener + QR code generator for s.pfadis.ch. Node/Express backend (server/, better-sqlite3), plain-JS frontend (public/), optional Google sign-in restricted to a domain, optional API_KEY. Deployed via Docker Compose behind Nginx Proxy Manager; data lives in ./data.",
+      "The developer machine sits behind a TLS-intercepting Zscaler proxy. npm/npx are not installed on the host; run Node tooling in a node:20 container with --network=host, the *_PROXY env vars, and NODE_EXTRA_CA_CERTS pointing at a read-only mount of /etc/ssl/certs/ca-certificates.crt. For docker build pass the bundle as --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt (never COPY it into the image).",
+      "ACCESS POLICY: reading and local building are always fine. Anything that publishes (merges to main, releases, tags, registry pushes, repo secrets/settings) must be confirmed by the user first."
+    ]
+  }
+}

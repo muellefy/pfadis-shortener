@@ -17,6 +17,13 @@ db.exec(`
     clicks INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  -- Signed-out session tokens (by JWT id), kept until they would have expired anyway.
+  CREATE TABLE IF NOT EXISTS revoked_sessions (
+    jti TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
+  );
 `);
+
+db.prepare('DELETE FROM revoked_sessions WHERE expires_at < ?').run(Math.floor(Date.now() / 1000));
 
 export default db;
