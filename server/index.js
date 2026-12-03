@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -294,7 +295,21 @@ app.get('/api/links/:code/qr', async (req, res) => {
 });
 
 // ---------- static frontend ----------
-app.use(express.static(path.join(__dirname, '..', 'public')));
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+// Stamp style.css and app.js with a hash of their content, so browsers and
+// caching proxies (e.g. NPM's "Cache Assets") fetch new files after an update.
+const assetHash = (file) =>
+  crypto.createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, file))).digest('hex').slice(0, 10);
+const INDEX_HTML = fs
+  .readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+  .replace('href="style.css"', `href="style.css?v=${assetHash('style.css')}"`)
+  .replace('src="app.js"', `src="app.js?v=${assetHash('app.js')}"`);
+
+app.get(['/', '/index.html'], (req, res) => {
+  res.set('Cache-Control', 'no-cache').type('html').send(INDEX_HTML);
+});
+app.use(express.static(PUBLIC_DIR));
 
 // ---------- redirect (kept last, after static + api routes) ----------
 app.get('/:code', redirectLimit, (req, res, next) => {
