@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'path';
 import crypto from 'crypto';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { customAlphabet } from 'nanoid';
 import QRCode from 'qrcode';
 import cookieParser from 'cookie-parser';
@@ -87,12 +87,13 @@ const writeLimit = rateLimit({ windowMs: 60_000, max: 30 });
 // Generous: a whole group may scan the same QR code from one NAT'd network.
 const redirectLimit = rateLimit({ windowMs: 60_000, max: 300 });
 
-function requireAuth(req, res, next) {
+// How the request is authenticated: 'key', 'google', 'open' or null (not at all).
+function authMethod(req) {
   // Programmatic access via a shared API key (scripts/automation), if configured.
   if (API_KEY) {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (token && safeEqual(token, API_KEY)) return next();
+    if (token && safeEqual(token, API_KEY)) return 'key';
   }
 
   // Browser access via a signed-in Google session, if configured.
@@ -100,13 +101,17 @@ function requireAuth(req, res, next) {
     const user = getSessionUser(req);
     if (user) {
       req.user = user;
-      return next();
+      return 'google';
     }
   }
 
   // Neither auth method is configured at all — run open (fine for a private network).
-  if (!API_KEY && !GOOGLE_ENABLED) return next();
+  if (!API_KEY && !GOOGLE_ENABLED) return 'open';
+  return null;
+}
 
+function requireAuth(req, res, next) {
+  if (authMethod(req)) return next();
   return res.status(401).json({ error: 'Unauthorized' });
 }
 
@@ -117,6 +122,11 @@ function isValidUrl(str) {
   } catch {
     return false;
   }
+}
+
+// Case-insensitive, so links saved with capitals before codes were lowercased still resolve.
+function findLink(code) {
+  return db.prepare('SELECT * FROM links WHERE code = ? COLLATE NOCASE').get(code);
 }
 
 function withShortUrl(row) {
@@ -197,13 +207,13 @@ app.post('/auth/logout', (req, res) => {
 });
 
 app.get('/api/session', (req, res) => {
-  const user = GOOGLE_ENABLED ? getSessionUser(req) : null;
-  const openAccess = !API_KEY && !GOOGLE_ENABLED;
+  const method = authMethod(req);
   res.json({
     googleEnabled: GOOGLE_ENABLED,
     apiKeyEnabled: Boolean(API_KEY),
-    authenticated: openAccess || Boolean(user),
-    email: user ? user.email : null,
+    authenticated: Boolean(method),
+    method,
+    email: req.user ? req.user.email : null,
   });
 });
 
@@ -217,38 +227,46 @@ app.get('/api/links', requireAuth, (req, res) => {
 });
 
 app.post('/api/links', writeLimit, requireAuth, (req, res) => {
-  const { url, code } = req.body || {};
+  const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  // Codes are stored lowercase so a typed s.pfadis.ch/Lager2027 still works.
+  let finalCode = String(req.body?.code ?? '').trim().toLowerCase();
 
   if (!url || !isValidUrl(url)) {
     return res.status(400).json({ error: 'A valid destination URL (http:// or https://) is required.' });
   }
 
-  let finalCode = (code || '').trim();
-
   if (finalCode) {
-    if (!/^[a-zA-Z0-9_-]{3,32}$/.test(finalCode)) {
+    if (!/^[a-z0-9_-]{3,32}$/.test(finalCode)) {
       return res.status(400).json({ error: 'Custom code must be 3-32 characters: letters, numbers, - or _.' });
     }
-    if (RESERVED.has(finalCode.toLowerCase())) {
+    if (RESERVED.has(finalCode)) {
       return res.status(400).json({ error: 'That code is reserved, please choose another.' });
     }
-    const exists = db.prepare('SELECT 1 FROM links WHERE code = ?').get(finalCode);
-    if (exists) {
+    // NOCASE also catches older links that were saved with capitals.
+    if (findLink(finalCode)) {
       return res.status(409).json({ error: 'That code is already taken.' });
     }
   } else {
     do {
       finalCode = nanoid();
-    } while (db.prepare('SELECT 1 FROM links WHERE code = ?').get(finalCode));
+    } while (findLink(finalCode));
   }
 
-  db.prepare('INSERT INTO links (code, url) VALUES (?, ?)').run(finalCode, url);
-  const row = db.prepare('SELECT * FROM links WHERE code = ?').get(finalCode);
+  try {
+    db.prepare('INSERT INTO links (code, url) VALUES (?, ?)').run(finalCode, url);
+  } catch (err) {
+    // Someone else saved the same code between the check and the insert.
+    if (err.code === 'SQLITE_CONSTRAINT_PRIMARYKEY') {
+      return res.status(409).json({ error: 'That code is already taken.' });
+    }
+    throw err;
+  }
+  const row = findLink(finalCode);
   res.status(201).json(withShortUrl(row));
 });
 
 app.delete('/api/links/:code', writeLimit, requireAuth, (req, res) => {
-  const result = db.prepare('DELETE FROM links WHERE code = ?').run(req.params.code);
+  const result = db.prepare('DELETE FROM links WHERE code = ? COLLATE NOCASE').run(req.params.code);
   if (result.changes === 0) return res.status(404).json({ error: 'Not found.' });
   res.status(204).end();
 });
@@ -256,7 +274,7 @@ app.delete('/api/links/:code', writeLimit, requireAuth, (req, res) => {
 // QR codes stay public: they only ever encode a public short URL, and it's
 // convenient to drop <img src="/api/links/CODE/qr"> straight into the UI.
 app.get('/api/links/:code/qr', async (req, res) => {
-  const row = db.prepare('SELECT * FROM links WHERE code = ?').get(req.params.code);
+  const row = findLink(req.params.code);
   if (!row) return res.status(404).json({ error: 'Not found.' });
 
   const format = req.query.format === 'svg' ? 'svg' : 'png';
@@ -283,18 +301,24 @@ app.get('/:code', redirectLimit, (req, res, next) => {
   const code = req.params.code;
   if (RESERVED.has(code.toLowerCase())) return next();
 
-  const row = db.prepare('SELECT * FROM links WHERE code = ?').get(code);
+  const row = findLink(code);
   if (!row) return res.status(404).send('Short link not found.');
 
-  db.prepare('UPDATE links SET clicks = clicks + 1 WHERE code = ?').run(code);
+  // HEAD requests come from link-preview bots, not people.
+  if (req.method === 'GET') db.prepare('UPDATE links SET clicks = clicks + 1 WHERE code = ?').run(row.code);
   res.redirect(302, row.url);
 });
 
 app.use((req, res) => res.status(404).send('Not found.'));
 
-app.listen(PORT, () => {
-  console.log(`pfadis-shortener listening on :${PORT} (base url: ${BASE_URL})`);
-  if (GOOGLE_ENABLED) {
-    console.log(`Google sign-in enabled, restricted to: ${GOOGLE_ALLOWED_DOMAIN || '(any Google account)'}`);
-  }
-});
+export default app;
+
+// Listen only when run directly (`node index.js`), not when imported by tests.
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  app.listen(PORT, () => {
+    console.log(`pfadis-shortener listening on :${PORT} (base url: ${BASE_URL})`);
+    if (GOOGLE_ENABLED) {
+      console.log(`Google sign-in enabled, restricted to: ${GOOGLE_ALLOWED_DOMAIN || '(any Google account)'}`);
+    }
+  });
+}
