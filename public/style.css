@@ -1,310 +1,420 @@
-:root {
-  --bg: #16241c;
-  --surface: #1e3226;
-  --surface-2: #24392c;
-  --line: #3a4f3e;
-  --text: #ece6d6;
-  --text-dim: #aebba0;
-  --moss: #93ac7c;
-  --gold: #d9a441;
-  --rust: #b85c33;
+/* s.pfadis.ch: the page is one Swiss hiking signpost. A grey pole runs down
+   the column, a white location plate sits on top, and every short link is a
+   yellow arrow plate pointing to its destination. */
 
-  --font-display: "Fraunces", Georgia, serif;
-  --font-body: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+:root {
+  --paper: #eef2ea;
+  --contour: #c8b48c;
+  --yellow: #ffcc00;
+  --black: #000;
+  --ink: #26311f;
+  --ink-dim: #5b6652;
+  --pole: #8c9298;
+  --red: #d52b1e;
+  --blue: #1f5fa8;
+  --white: #fff;
+
+  --pole-w: 12px;
+  --arrow: 26px;
+  --gap: 1.25rem;
+
+  --font: "Barlow", "Frutiger", "Segoe UI", system-ui, sans-serif;
+  --font-sign: "Barlow Condensed", "Arial Narrow", var(--font);
 }
 
 * { box-sizing: border-box; }
 
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
-}
+html { background: var(--paper); }
 
-html, body {
+body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-body);
-  line-height: 1.5;
+  color: var(--ink);
+  font: 400 1rem/1.5 var(--font);
+  /* faint contour lines, like a 1:25 000 map under the signpost */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' fill='none' stroke='%23c8b48c' stroke-width='1' opacity='.45'%3E%3Cpath d='M-20 120c80-40 140 30 230 0s150-70 290-20'/%3E%3Cpath d='M-20 160c90-40 150 40 240 6s160-66 280-12'/%3E%3Cpath d='M-20 205c100-30 150 44 250 12s170-60 270-6'/%3E%3Cpath d='M-20 330c70 30 150-40 240-10s160 60 280 10'/%3E%3Cpath d='M-20 372c80 34 160-34 250-4s150 50 270 8'/%3E%3Cpath d='M-20 418c90 30 170-28 260 0s140 40 260 6'/%3E%3C/svg%3E")
+    0 0 / 480px 480px,
+    var(--paper);
+  min-height: 100vh;
 }
 
 .hidden { display: none !important; }
 
-.wrap {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 3.5rem 1.5rem 5rem;
-}
-
-/* ---------- Hero ---------- */
-
-.hero__mark {
-  font-family: var(--font-mono);
-  color: var(--gold);
-  letter-spacing: 0.02em;
-  margin: 0 0 0.75rem;
-  font-size: 0.95rem;
-}
-
-.hero h1 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(2rem, 4.5vw, 2.9rem);
-  line-height: 1.12;
-  margin: 0 0 1rem;
-  max-width: 14ch;
-}
-
-.hero__sub {
-  color: var(--text-dim);
-  max-width: 46ch;
-  font-size: 1.05rem;
-  margin: 0;
-}
-
-.hero__sub strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* ---------- Composer ---------- */
-
-.composer {
-  margin-top: 2.75rem;
-  padding: 1.5rem;
-  background: var(--surface);
-  border: 1px dashed var(--line);
-}
-
-.composer__form {
-  display: grid;
-  grid-template-columns: 2fr 1fr auto;
-  gap: 1rem;
-  align-items: end;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.field label {
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.field .optional {
-  color: var(--rust);
-  font-size: 0.78rem;
-}
-
-input[type="url"],
-input[type="text"],
-input[type="password"] {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  padding: 0.65rem 0.75rem;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  color: var(--text);
-  border-radius: 2px;
-}
-
-input:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--gold);
+:focus-visible {
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
 
-.btn {
-  font-family: var(--font-body);
+/* ---------- The post ---------- */
+
+.post {
+  position: relative;
+  max-width: 760px;
+  margin: 0 auto;
+  /* plates start right at the pole, like signs bolted to it */
+  padding: 3rem 1.25rem 5rem calc(1.25rem + var(--pole-w));
+}
+
+/* text between the plates sits clear of the pole */
+.links__head,
+.links__empty,
+.sign__actions { margin-left: 0.9rem; }
+
+/* the pole itself */
+.post::before {
+  content: "";
+  position: absolute;
+  top: 2.25rem;
+  bottom: 0;
+  left: 1.25rem;
+  width: var(--pole-w);
+  background: linear-gradient(90deg, #a3a9ae, var(--pole) 40%, #767c82);
+  border-radius: 6px 6px 0 0;
+}
+
+/* ---------- Location plate (white, on top of the post) ---------- */
+
+.location {
+  background: var(--white);
+  padding: 1rem 1.25rem 1.1rem;
+  margin-bottom: var(--gap);
+  max-width: 34rem;
+  box-shadow: 0 1px 0 rgba(38, 49, 31, 0.15);
+}
+
+.location__name {
+  font: 700 clamp(2.4rem, 7vw, 3.6rem)/1 var(--font-sign);
+  color: var(--black);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.location__sub {
+  margin: 0.35rem 0 0;
+  color: var(--ink-dim);
+  font-size: 1.05rem;
+  max-width: 40ch;
+}
+
+.session {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #dde3d6;
+  font-size: 0.92rem;
+  color: var(--ink-dim);
+}
+
+/* ---------- Yellow arrow plates ---------- */
+
+.plate {
+  position: relative;
+  background: var(--yellow);
+  color: var(--black);
+  padding: 1rem calc(var(--arrow) + 1rem) 1rem 1.1rem;
+  clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%);
+}
+
+.plate__title {
+  font: 700 1.6rem/1.1 var(--font-sign);
+  margin: 0 0 0.75rem;
+}
+
+/* ---------- Create form ---------- */
+
+.compose {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.75rem 0.75rem;
+  align-items: end;
+}
+
+.compose__field { display: grid; gap: 0.3rem; }
+.compose__field--url { grid-column: 1 / -1; }
+
+.compose__field > span:first-child {
   font-weight: 600;
-  font-size: 0.9rem;
-  padding: 0.7rem 1.1rem;
-  border-radius: 2px;
-  border: 1px solid transparent;
-  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.compose__field em {
+  font-style: normal;
+  font-weight: 400;
+  color: rgba(0, 0, 0, 0.6);
+  margin-left: 0.25rem;
+}
+
+input {
+  font: inherit;
+  font-size: 1.05rem;
+  color: var(--black);
+  background: var(--white);
+  border: 2px solid var(--black);
+  border-radius: 0;
+  padding: 0.6rem 0.7rem;
+  width: 100%;
+  min-width: 0;
+}
+
+input::placeholder { color: #8a8f84; }
+
+input:focus-visible { outline-offset: 0; }
+
+.compose__prefix {
+  display: flex;
+  align-items: stretch;
+  background: var(--white);
+  border: 2px solid var(--black);
+}
+
+.compose__prefix > span {
+  display: flex;
+  align-items: center;
+  padding-left: 0.7rem;
+  color: var(--ink-dim);
+  font-size: 1.05rem;
   white-space: nowrap;
 }
 
-.btn--primary {
-  background: var(--gold);
-  color: #201406;
+.compose__prefix input {
+  border: 0;
+  padding-left: 0.1rem;
 }
-.btn--primary:hover { background: #e5b25a; }
 
-.btn--ghost {
-  background: transparent;
-  border-color: var(--line);
-  color: var(--text-dim);
-  font-weight: 500;
-  padding: 0.4rem 0.7rem;
-  font-size: 0.82rem;
+.compose__prefix:focus-within {
+  outline: 3px solid var(--blue);
 }
-.btn--ghost:hover { border-color: var(--moss); color: var(--text); }
 
-.btn--danger:hover { border-color: var(--rust); color: var(--rust); }
+.compose__prefix input:focus-visible { outline: none; }
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 1.05rem/1 var(--font);
+  padding: 0.8rem 1.15rem;
+  border: 2px solid var(--black);
+  border-radius: 0;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.btn--dark {
+  background: var(--black);
+  color: var(--yellow);
+}
+
+.btn--dark:hover { background: #2a2a2a; }
+
+.link-btn {
+  font: 500 0.92rem/1.2 var(--font);
+  color: var(--blue);
+  background: none;
+  border: 0;
+  padding: 0.2rem 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover { text-decoration-thickness: 2px; }
+.link-btn--danger { color: var(--red); }
+
+/* ---------- Errors ---------- */
 
 .error {
-  color: var(--rust);
-  font-size: 0.88rem;
   margin: 0.75rem 0 0;
+  font-weight: 500;
+  color: var(--red);
 }
 
-/* ---------- Log / list ---------- */
+.error--on-yellow {
+  color: var(--black);
+  background: var(--white);
+  border-left: 4px solid var(--red);
+  padding: 0.5rem 0.75rem;
+}
 
-.log { margin-top: 3rem; }
+/* ---------- Link list ---------- */
 
-.log__head {
+.links { margin-top: 2.75rem; }
+
+.links__head {
   display: flex;
   align-items: baseline;
-  gap: 0.6rem;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 0.6rem;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }
 
-.log__head h2 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.3rem;
+.links__head h2 {
+  font: 700 1.6rem/1.1 var(--font-sign);
   margin: 0;
 }
 
-.log__count {
-  color: var(--text-dim);
-  font-size: 0.9rem;
+.links__count { color: var(--ink-dim); }
+
+.links__empty {
+  color: var(--ink-dim);
+  max-width: 46ch;
+  margin: 0;
+  padding: 1rem 1.1rem;
+  border: 2px dashed var(--contour);
+  background: rgba(255, 255, 255, 0.5);
 }
 
-.empty {
-  padding: 2rem 0;
-  color: var(--text-dim);
-}
-
-.list {
+.links__list {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.card {
   display: grid;
-  grid-template-columns: 88px 1fr auto;
-  gap: 1.1rem;
-  align-items: center;
-  padding: 1.1rem 0;
-  border-bottom: 1px solid var(--line);
+  gap: 1.5rem;
 }
 
-.card__qr {
-  background: #fff;
-  padding: 5px;
-  border-radius: 2px;
+.plate--link {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 1rem;
+  align-items: center;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+/* QR code in a white field, like the white panel on a real signpost */
+.sign__qr {
   display: block;
+  width: 76px;
+  height: 76px;
+  background: var(--white);
+  padding: 4px;
 }
 
-.card__short {
-  font-family: var(--font-mono);
-  color: var(--moss);
+.sign__text { min-width: 0; }
+
+.sign__short {
+  font: 700 1.75rem/1.05 var(--font-sign);
+  color: var(--black);
   text-decoration: none;
-  font-size: 1rem;
-  word-break: break-all;
-}
-.card__short:hover { text-decoration: underline; }
-
-.card__dest {
-  color: var(--text-dim);
-  font-size: 0.9rem;
-  margin: 0.25rem 0 0.4rem;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
-.card__meta {
-  font-size: 0.8rem;
-  color: var(--text-dim);
+.sign__short:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+
+.sign__dest {
+  margin: 0.2rem 0 0;
+  font-size: 0.92rem;
+  color: rgba(0, 0, 0, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* where a real sign shows the walking time */
+.sign__visits {
+  margin: 0;
+  font: 600 1.15rem/1 var(--font-sign);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.sign__actions {
   display: flex;
-  gap: 0.4rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.1rem;
+  align-items: baseline;
+  padding: 0.5rem 0 0;
 }
 
-.card__actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  align-items: flex-end;
+.sign__date {
+  margin-left: auto;
+  font-size: 0.88rem;
+  color: var(--ink-dim);
 }
 
-/* ---------- Session bar ---------- */
-
-.session-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
+/* The one moment of motion: a new sign swings into place on the pole. */
+.sign--new .plate {
+  transform-origin: 0 50%;
+  animation: swing 700ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
-/* ---------- Key gate ---------- */
+@keyframes swing {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(0); }
+}
 
-.key-gate {
+/* ---------- Sign-in gate ---------- */
+
+.gate {
   position: fixed;
   inset: 0;
-  background: rgba(10, 16, 12, 0.9);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: 10;
-  padding: 1.5rem;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(38, 49, 31, 0.55);
 }
 
-.key-gate__card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  padding: 2rem;
-  max-width: 360px;
-  width: 100%;
+.gate__card {
+  width: min(26rem, 100%);
+  background: var(--white);
+  padding: 1.5rem 1.5rem 1.6rem;
+}
+
+/* white-red-white: the marking for trails that need more than sneakers */
+.gate__marker {
+  display: block;
+  width: 3.5rem;
+  height: 1.5rem;
+  margin-bottom: 1rem;
+  background: linear-gradient(var(--white) 0 33%, var(--red) 33% 67%, var(--white) 67%);
+  outline: 1px solid #d8ddd2;
+}
+
+.gate h2 {
+  font: 700 1.9rem/1.05 var(--font-sign);
+  color: var(--black);
+  margin: 0 0 0.5rem;
+}
+
+.gate p { margin: 0 0 1.25rem; color: var(--ink-dim); }
+
+.gate .btn { width: 100%; }
+
+.gate__keyform {
   display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
-.key-gate__card h2 {
-  font-family: var(--font-display);
-  margin: 0;
-  font-size: 1.4rem;
-}
+.gate__keyform .btn { width: auto; }
 
-.key-gate__card p {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: 0.92rem;
-}
+/* ---------- Small screens ---------- */
 
-.key-gate__keyform {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
+@media (max-width: 560px) {
+  :root { --pole-w: 8px; --arrow: 18px; }
 
-.btn--google {
-  text-align: center;
-  text-decoration: none;
-}
+  .post { padding: 1.75rem 0.85rem 4rem calc(0.85rem + var(--pole-w)); }
+  .links__head, .links__empty, .sign__actions { margin-left: 0.6rem; }
+  .post::before { left: 0.85rem; top: 1rem; }
 
-@media (max-width: 640px) {
-  .composer__form {
-    grid-template-columns: 1fr;
+  .compose { grid-template-columns: 1fr; }
+  .compose__submit { width: 100%; }
+
+  .plate--link {
+    grid-template-columns: auto 1fr;
+    gap: 0.75rem;
   }
-  .card {
-    grid-template-columns: 64px 1fr;
-  }
-  .card__actions {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    margin-top: 0.5rem;
-  }
-  .card__qr { width: 64px; height: 64px; }
+  .sign__qr { width: 64px; height: 64px; }
+  .sign__visits { grid-column: 2; text-align: left; font-size: 1rem; }
+  .sign__short { font-size: 1.45rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
 }

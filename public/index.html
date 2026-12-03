@@ -3,87 +3,87 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>s.pfadis.ch — short links</title>
+  <meta name="theme-color" content="#EEF2EA" />
+  <title>s.pfadis.ch · short links and QR codes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-  <div id="authGate" class="key-gate hidden">
-    <div class="key-gate__card">
-      <h2>Trail pass required</h2>
-      <p>This board is locked. Sign in to create or manage links.</p>
+  <div id="authGate" class="gate hidden">
+    <div class="gate__card">
+      <span class="gate__marker" aria-hidden="true"></span>
+      <h2>Leaders only</h2>
+      <p>Sign in to make short links and QR codes. Scanning a code never needs a sign-in.</p>
 
-      <a id="googleSignIn" class="btn btn--primary btn--google hidden" href="/auth/google">
-        Sign in with Google
-      </a>
+      <a id="googleSignIn" class="btn btn--dark hidden" href="/auth/google">Sign in with Google</a>
 
-      <form id="keyForm" class="key-gate__keyform hidden">
-        <input id="keyInput" type="password" placeholder="Access key" autocomplete="off" />
-        <button type="submit" class="btn btn--primary">Unlock</button>
+      <form id="keyForm" class="gate__keyform hidden">
+        <input id="keyInput" type="password" placeholder="Access key" autocomplete="current-password" aria-label="Access key" required />
+        <button type="submit" class="btn btn--dark">Unlock</button>
       </form>
 
-      <p id="keyError" class="error hidden"></p>
+      <p id="keyError" class="error hidden" role="alert"></p>
     </div>
   </div>
 
-  <main class="wrap">
-    <div id="sessionBar" class="session-bar hidden">
-      <span id="sessionEmail"></span>
-      <button id="signOutBtn" class="btn btn--ghost">Sign out</button>
-    </div>
-    <header class="hero">
-      <p class="hero__mark">s.pfadis.ch</p>
-      <h1>Short links, waypoint&#8209;ready.</h1>
-      <p class="hero__sub">Paste a long link, get a short one on <strong>s.pfadis.ch</strong> and a QR code you can print on posters, badges or the next Weisung.</p>
+  <main class="post">
+    <header class="location">
+      <h1 class="location__name">s.pfadis.ch</h1>
+      <p class="location__sub">Short links and QR codes for posters, badges and the Weisung</p>
+      <div id="sessionBar" class="session hidden">
+        <span id="sessionEmail"></span>
+        <button id="signOutBtn" class="link-btn">Sign out</button>
+      </div>
     </header>
 
-    <section class="composer" aria-label="Create a short link">
-      <form id="createForm" class="composer__form">
-        <div class="field field--grow">
-          <label for="urlInput">Destination URL</label>
-          <input id="urlInput" name="url" type="url" placeholder="https://pfadis.ch/…" required />
-        </div>
-        <div class="field">
-          <label for="codeInput">Custom code <span class="optional">optional</span></label>
-          <input id="codeInput" name="code" type="text" placeholder="lager2027" pattern="[a-zA-Z0-9_-]{3,32}" />
-        </div>
-        <button type="submit" class="btn btn--primary">Shorten link</button>
+    <section class="plate plate--form" aria-labelledby="formTitle">
+      <h2 id="formTitle" class="plate__title">New short link</h2>
+      <form id="createForm" class="compose">
+        <label class="compose__field compose__field--url">
+          <span>Where should it go?</span>
+          <input id="urlInput" name="url" type="url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://pfadis.ch/…" required />
+        </label>
+        <label class="compose__field compose__field--code">
+          <span>Short name <em>optional</em></span>
+          <span class="compose__prefix">
+            <span aria-hidden="true">s.pfadis.ch/</span>
+            <input id="codeInput" name="code" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="lager2027" pattern="[a-zA-Z0-9_-]{3,32}" title="3–32 letters, numbers, - or _. Saved in lowercase." />
+          </span>
+        </label>
+        <button type="submit" class="btn btn--dark compose__submit">Make short link</button>
       </form>
-      <p id="createError" class="error hidden"></p>
+      <p id="createError" class="error error--on-yellow hidden" role="alert"></p>
     </section>
 
-    <section class="log" aria-label="Your short links">
-      <div class="log__head">
-        <h2>Waypoints</h2>
-        <span id="count" class="log__count"></span>
+    <section class="links" aria-labelledby="linksTitle">
+      <div class="links__head">
+        <h2 id="linksTitle">Your links</h2>
+        <span id="count" class="links__count"></span>
       </div>
-      <div id="empty" class="empty hidden">
-        <p>No links yet. The trail starts above — shorten your first one.</p>
-      </div>
-      <ul id="list" class="list"></ul>
+      <p id="empty" class="links__empty hidden">No links yet. The first one you make gets its own sign here, with a QR code ready to print.</p>
+      <ul id="list" class="links__list"></ul>
     </section>
   </main>
 
   <template id="itemTemplate">
-    <li class="card">
-      <img class="card__qr" alt="QR code" width="88" height="88" />
-      <div class="card__body">
-        <a class="card__short" target="_blank" rel="noopener"></a>
-        <p class="card__dest"></p>
-        <div class="card__meta">
-          <span class="card__clicks"></span>
-          <span class="card__dot">&middot;</span>
-          <span class="card__date"></span>
+    <li class="sign">
+      <div class="plate plate--link">
+        <img class="sign__qr" alt="" width="76" height="76" />
+        <div class="sign__text">
+          <a class="sign__short" target="_blank" rel="noopener"></a>
+          <p class="sign__dest"></p>
         </div>
+        <p class="sign__visits"></p>
       </div>
-      <div class="card__actions">
-        <button class="btn btn--ghost" data-action="copy">Copy link</button>
-        <button class="btn btn--ghost" data-action="png">QR (PNG)</button>
-        <button class="btn btn--ghost" data-action="svg">QR (SVG)</button>
-        <button class="btn btn--ghost btn--danger" data-action="delete">Delete</button>
+      <div class="sign__actions">
+        <button class="link-btn" data-action="copy" aria-live="polite">Copy link</button>
+        <button class="link-btn" data-action="png">QR as PNG</button>
+        <button class="link-btn" data-action="svg">QR as SVG</button>
+        <button class="link-btn link-btn--danger" data-action="delete">Delete</button>
+        <span class="sign__date"></span>
       </div>
     </li>
   </template>
