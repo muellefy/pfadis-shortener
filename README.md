@@ -18,6 +18,7 @@ Type: A    Name: s    Value: <your server's public IPv4>
 
 ```bash
 cp .env.example .env
+mkdir -p data && sudo chown 1000:1000 data   # the container runs as uid 1000
 ```
 
 Edit `.env`:
@@ -185,6 +186,13 @@ instead of `docker compose up -d --build`.
 ```bash
 git pull   # or however you're syncing the files
 docker compose up -d --build
+```
+
+The container runs as an unprivileged user (uid 1000). If `./data` was created
+by an older version (owned by root), give it to that user once before updating:
+
+```bash
+sudo chown -R 1000:1000 data
 ```
 
 The database file isn't touched by rebuilds.

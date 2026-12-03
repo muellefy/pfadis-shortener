@@ -8,9 +8,17 @@ import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import db from './db.js';
+import { rateLimit } from './rateLimit.js';
+import { securityHeaders } from './securityHeaders.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+// The app is only reachable through the reverse proxy (port published on
+// 127.0.0.1 or a private Docker network), so trust X-Forwarded-For from
+// loopback/private addresses to get the real client IP for rate limiting.
+app.set('trust proxy', 'loopback, uniquelocal');
+app.disable('x-powered-by');
+app.use(securityHeaders);
 app.use(express.json());
 app.use(cookieParser());
 
@@ -54,18 +62,37 @@ function getSessionUser(req) {
   const token = req.cookies?.[SESSION_COOKIE];
   if (!token) return null;
   try {
-    return jwt.verify(token, SESSION_SECRET);
+    const user = jwt.verify(token, SESSION_SECRET);
+    // Tokens without a jti predate logout revocation; treat them as signed out.
+    if (!user.jti || db.prepare('SELECT 1 FROM revoked_sessions WHERE jti = ?').get(user.jti)) return null;
+    return user;
   } catch {
     return null;
   }
 }
+
+// Constant-time comparison; hashing first makes both buffers the same length.
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60;
+const COOKIE_OPTS = { httpOnly: true, sameSite: 'lax', secure: IS_HTTPS };
+
+// Rate limits per client IP (fixed one-minute windows).
+const authLimit = rateLimit({ windowMs: 60_000, max: 20 });
+const writeLimit = rateLimit({ windowMs: 60_000, max: 30 });
+// Generous: a whole group may scan the same QR code from one NAT'd network.
+const redirectLimit = rateLimit({ windowMs: 60_000, max: 300 });
 
 function requireAuth(req, res, next) {
   // Programmatic access via a shared API key (scripts/automation), if configured.
   if (API_KEY) {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (token === API_KEY) return next();
+    if (token && safeEqual(token, API_KEY)) return next();
   }
 
   // Browser access via a signed-in Google session, if configured.
@@ -98,16 +125,11 @@ function withShortUrl(row) {
 
 // ---------- auth routes ----------
 
-app.get('/auth/google', (req, res) => {
+app.get('/auth/google', authLimit, (req, res) => {
   if (!GOOGLE_ENABLED) return res.status(500).send('Google sign-in is not configured.');
 
   const state = crypto.randomBytes(16).toString('hex');
-  res.cookie(STATE_COOKIE, state, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: IS_HTTPS,
-    maxAge: 5 * 60 * 1000,
-  });
+  res.cookie(STATE_COOKIE, state, { ...COOKIE_OPTS, maxAge: 5 * 60 * 1000 });
 
   const url = oauthClient.generateAuthUrl({
     access_type: 'online',
@@ -119,12 +141,12 @@ app.get('/auth/google', (req, res) => {
   res.redirect(url);
 });
 
-app.get('/auth/google/callback', async (req, res) => {
+app.get('/auth/google/callback', authLimit, async (req, res) => {
   if (!GOOGLE_ENABLED) return res.status(500).send('Google sign-in is not configured.');
 
   const { code, state } = req.query;
   const expectedState = req.cookies?.[STATE_COOKIE];
-  res.clearCookie(STATE_COOKIE);
+  res.clearCookie(STATE_COOKIE, COOKIE_OPTS);
 
   if (!code || !state || state !== expectedState) {
     return res.status(400).send('Sign-in failed: this link expired or was already used. Go back and try again.');
@@ -152,13 +174,11 @@ app.get('/auth/google/callback', async (req, res) => {
         .send(`Access denied: ${email} is not part of ${GOOGLE_ALLOWED_DOMAIN || 'the allowed organization'}.`);
     }
 
-    const sessionToken = jwt.sign({ email }, SESSION_SECRET, { expiresIn: '30d' });
-    res.cookie(SESSION_COOKIE, sessionToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: IS_HTTPS,
-      maxAge: 30 * 24 * 60 * 60 * 1000,
+    const sessionToken = jwt.sign({ email }, SESSION_SECRET, {
+      expiresIn: SESSION_MAX_AGE_S,
+      jwtid: crypto.randomUUID(),
     });
+    res.cookie(SESSION_COOKIE, sessionToken, { ...COOKIE_OPTS, maxAge: SESSION_MAX_AGE_S * 1000 });
     res.redirect('/');
   } catch (err) {
     console.error('Google sign-in error:', err);
@@ -167,7 +187,12 @@ app.get('/auth/google/callback', async (req, res) => {
 });
 
 app.post('/auth/logout', (req, res) => {
-  res.clearCookie(SESSION_COOKIE);
+  // Revoke the token server-side so a copied cookie stops working too.
+  const user = GOOGLE_ENABLED ? getSessionUser(req) : null;
+  if (user) {
+    db.prepare('INSERT OR IGNORE INTO revoked_sessions (jti, expires_at) VALUES (?, ?)').run(user.jti, user.exp);
+  }
+  res.clearCookie(SESSION_COOKIE, COOKIE_OPTS);
   res.status(204).end();
 });
 
@@ -191,7 +216,7 @@ app.get('/api/links', requireAuth, (req, res) => {
   res.json(rows.map(withShortUrl));
 });
 
-app.post('/api/links', requireAuth, (req, res) => {
+app.post('/api/links', writeLimit, requireAuth, (req, res) => {
   const { url, code } = req.body || {};
 
   if (!url || !isValidUrl(url)) {
@@ -222,7 +247,7 @@ app.post('/api/links', requireAuth, (req, res) => {
   res.status(201).json(withShortUrl(row));
 });
 
-app.delete('/api/links/:code', requireAuth, (req, res) => {
+app.delete('/api/links/:code', writeLimit, requireAuth, (req, res) => {
   const result = db.prepare('DELETE FROM links WHERE code = ?').run(req.params.code);
   if (result.changes === 0) return res.status(404).json({ error: 'Not found.' });
   res.status(204).end();
@@ -254,7 +279,7 @@ app.get('/api/links/:code/qr', async (req, res) => {
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // ---------- redirect (kept last, after static + api routes) ----------
-app.get('/:code', (req, res, next) => {
+app.get('/:code', redirectLimit, (req, res, next) => {
   const code = req.params.code;
   if (RESERVED.has(code.toLowerCase())) return next();
 
