@@ -67,3 +67,9 @@ jobs:
       - name: Build image
         if: steps.changes.outputs.image == 'true'
         run: docker build -t pfadis-shortener:pr .
+
+      # Tests run inside the image, so they use the same Node and native
+      # better-sqlite3 build that production does.
+      - name: Test
+        if: steps.changes.outputs.image == 'true'
+        run: docker run --rm pfadis-shortener:pr node --test
