@@ -1,0 +1,69 @@
+name: Plan
+
+# Runs on every pull request and reports what a merge would do to the Docker
+# image. If image files changed it also builds the image (without pushing) as
+# the only pre-merge build signal. The real build and push happen in
+# docker.yml after the merge. No path filter, so this can be a required check.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan-complete:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect image changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          # Same paths as the push trigger in docker.yml
+          IMAGE_PATHS: Dockerfile .dockerignore server/** public/**
+        run: |
+          read -ra pathspecs <<< "$IMAGE_PATHS"
+          # ':(glob)' gives the same matching as GitHub's path filter:
+          # '*' stays within one directory, '**' crosses directories.
+          globbed=()
+          for p in "${pathspecs[@]}"; do globbed+=(":(glob)$p"); done
+          mapfile -t changed < <(git diff --name-only "$BASE"...HEAD -- "${globbed[@]}")
+
+          {
+            echo "## Docker image plan"
+            echo
+            if [ "${#changed[@]}" -gt 0 ]; then
+              echo "**On merge: rebuild and push \`lostiboy7/pfadis-shortener:develop\`** (linux/amd64 + linux/arm64)."
+              echo
+              echo "Image-relevant changes:"
+              echo
+              # shellcheck disable=SC2016  # backticks are Markdown, not a command
+              printf -- '- `%s`\n' "${changed[@]}"
+            else
+              echo "**On merge: no image build** — none of the changed files end up in the image."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${#changed[@]}" -gt 0 ]; then
+            echo "image=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check Dockerfile
+        if: steps.changes.outputs.image == 'true'
+        run: docker build --check .
+
+      # Catches a broken dependency or native build (better-sqlite3) before
+      # it lands on main. Nothing is pushed.
+      - name: Build image
+        if: steps.changes.outputs.image == 'true'
+        run: docker build -t pfadis-shortener:pr .
