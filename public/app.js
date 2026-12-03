@@ -17,6 +17,9 @@ const els = {
   empty: document.getElementById('empty'),
   count: document.getElementById('count'),
   template: document.getElementById('itemTemplate'),
+  qrDialog: document.getElementById('qrDialog'),
+  qrLarge: document.getElementById('qrLarge'),
+  qrTitle: document.getElementById('qrTitle'),
 };
 
 function getKey() {
@@ -118,29 +121,32 @@ async function loadLinks(newCode) {
 
 function render(rows, newCode) {
   els.list.innerHTML = '';
-  els.count.textContent = rows.length ? `${rows.length} link${rows.length === 1 ? '' : 's'}` : '';
+  els.count.textContent = rows.length ? String(rows.length) : '';
   els.empty.classList.toggle('hidden', rows.length > 0);
 
   for (const row of rows) {
     const node = els.template.content.cloneNode(true);
-    const li = node.querySelector('.sign');
-    const qr = node.querySelector('.sign__qr');
-    const short = node.querySelector('.sign__short');
-    const dest = node.querySelector('.sign__dest');
-    const clicks = node.querySelector('.sign__visits');
-    const date = node.querySelector('.sign__date');
+    const li = node.querySelector('.row');
+    const qr = node.querySelector('.row__qr img');
+    const short = node.querySelector('.row__short');
+    const dest = node.querySelector('.row__dest');
+    const meta = node.querySelector('.row__meta');
 
-    if (row.code === newCode) li.classList.add('sign--new');
     dest.title = row.url;
+    if (row.code === newCode) {
+      // Highlight the new row, then let it fade back so it reads as "this one".
+      li.classList.add('is-new');
+      requestAnimationFrame(() => setTimeout(() => li.classList.remove('is-new'), 900));
+    }
 
     qr.src = `/api/links/${row.code}/qr?format=png`;
     short.href = row.shortUrl;
     short.textContent = row.shortUrl.replace(/^https?:\/\//, '');
     dest.textContent = row.url;
-    clicks.textContent = `${row.clicks} visit${row.clicks === 1 ? '' : 's'}`;
-    date.textContent = 'Made ' + new Date(row.created_at + 'Z').toLocaleDateString(undefined, {
+    const made = new Date(row.created_at + 'Z').toLocaleDateString(undefined, {
       day: 'numeric', month: 'short', year: 'numeric',
     });
+    meta.textContent = `${row.clicks} visit${row.clicks === 1 ? '' : 's'}, made ${made}`;
 
     li.querySelectorAll('[data-action]').forEach((btn) => {
       btn.addEventListener('click', () => handleAction(btn.dataset.action, row, btn));
@@ -155,8 +161,12 @@ function flash(btn, text) {
   const original = btn.dataset.label || btn.textContent;
   btn.dataset.label = original;
   btn.textContent = text;
+  btn.classList.add('is-done');
   clearTimeout(btn.flashTimer);
-  btn.flashTimer = setTimeout(() => { btn.textContent = original; }, 1500);
+  btn.flashTimer = setTimeout(() => {
+    btn.textContent = original;
+    btn.classList.remove('is-done');
+  }, 1500);
 }
 
 async function handleAction(action, row, btn) {
@@ -167,6 +177,17 @@ async function handleAction(action, row, btn) {
     } catch {
       flash(btn, 'Copy failed');
     }
+    return;
+  }
+  if (action === 'qr') {
+    // Grow the large code out of the small one that was tapped.
+    const from = btn.getBoundingClientRect();
+    els.qrLarge.src = `/api/links/${row.code}/qr?format=svg`;
+    els.qrTitle.textContent = row.shortUrl.replace(/^https?:\/\//, '');
+    els.qrDialog.showModal();
+    const to = els.qrDialog.getBoundingClientRect();
+    els.qrDialog.style.transformOrigin =
+      `${from.left + from.width / 2 - to.left}px ${from.top + from.height / 2 - to.top}px`;
     return;
   }
   if (action === 'png' || action === 'svg') {
@@ -189,3 +210,8 @@ async function handleAction(action, row, btn) {
 }
 
 checkSession();
+
+// Tapping the dimmed area around the large QR code closes it.
+els.qrDialog.addEventListener('click', (e) => {
+  if (e.target === els.qrDialog) els.qrDialog.close();
+});

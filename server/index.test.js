@@ -128,6 +128,12 @@ test('tokens without a jti (from before revocation) are refused', async () => {
   assert.equal((await fetch(`${base}/api/links`, { headers: { Cookie: `pfadis_session=${old}` } })).status, 401);
 });
 
+test('index.html points at content-hashed assets', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /href="style\.css\?v=[0-9a-f]{10}"/);
+  assert.match(html, /src="app\.js\?v=[0-9a-f]{10}"/);
+});
+
 test('sends security headers', async () => {
   const res = await fetch(`${base}/`);
   assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);

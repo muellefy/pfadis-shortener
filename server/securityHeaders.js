@@ -1,10 +1,10 @@
 // Security headers for every response. The frontend has no inline scripts or
-// styles; the only third-party resources are Google Fonts.
+// styles and loads nothing from other sites.
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com",
+  "style-src 'self'",
+  "font-src 'none'",
   "img-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",

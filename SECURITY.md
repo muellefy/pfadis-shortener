@@ -63,7 +63,7 @@ answer true.
 - [ ] State-changing requests are JSON (`POST`/`DELETE`) with a `SameSite=Lax`
       cookie. Cross-site forms can't send them, and no CORS headers are set.
 - [ ] Security headers on every response (`server/securityHeaders.js`): a strict CSP
-      (no inline scripts or styles; only Google Fonts allowed from outside),
+      (no inline scripts or styles, nothing loaded from other sites),
       `frame-ancestors 'none'`/`X-Frame-Options: DENY`, `nosniff`, and
       `Referrer-Policy`. A new external resource or inline script must be added to
       the CSP on purpose.
